@@ -1,7 +1,9 @@
 import asyncio
 import html
 import logging
+import os
 from deep_translator import GoogleTranslator
+from dotenv import load_dotenv
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import BadRequest
 from telegram.ext import (
@@ -13,15 +15,15 @@ from telegram.ext import (
     filters,
 )
 
-# Logging setup (error herna sajilo hunchha)
+load_dotenv()
+
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
 
-BOT_TOKEN = "YOUR_BOT_TOKEN_HERE"  # <-- Yaha aafno BotFather token halnuhos
+BOT_TOKEN = os.getenv("BOT_TOKEN")
 
-# Button labels ra language codes (source -> target)
 TRANSLATION_OPTIONS = {
     ("bn", "en"): "🇧🇩 BD ➔ 🇬🇧 English",
     ("bn", "ne"): "🇧🇩 BD ➔ 🇳🇵 Nepali",
@@ -108,7 +110,6 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             reply_markup=get_language_keyboard(),
         )
     except BadRequest as e:
-        # Yadi user le tehi button feri thichyo bhane error nadina
         if "Message is not modified" not in str(e):
             await query.edit_message_text(f"❌ Error: {e}")
     except Exception as e:
@@ -119,14 +120,30 @@ async def handle_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 def main() -> None:
+    if not BOT_TOKEN:
+        raise ValueError("BOT_TOKEN vetiyena! Render ko Environment variable ma set garnuhos.")
+
     app = ApplicationBuilder().token(BOT_TOKEN).build()
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
     app.add_handler(CallbackQueryHandler(handle_button))
 
-    print("🤖 Bot chali raheko chha...")
-    app.run_polling()
+    webhook_base_url = os.getenv("RENDER_EXTERNAL_URL")
+    port = int(os.getenv("PORT", "10000"))
+
+    if webhook_base_url:
+        full_webhook_url = f"{webhook_base_url.rstrip('/')}/webhook"
+        print(f"🤖 Bot webhook mode ma chali raheko chha: {full_webhook_url}")
+        app.run_webhook(
+            listen="0.0.0.0",
+            port=port,
+            url_path="webhook",
+            webhook_url=full_webhook_url,
+        )
+    else:
+        print("🤖 Bot polling mode ma chali raheko chha...")
+        app.run_polling()
 
 
 if __name__ == "__main__":
